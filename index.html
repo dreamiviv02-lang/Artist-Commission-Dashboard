@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultimate Artist Commission Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --main-bg: #F3EEFA;
+            --bg-opacity: 1;
+            --box-radius: 1rem;
+        }
+        body { background-color: var(--main-bg); position: relative; min-height: 100vh; }
+        .bg-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-size: cover;
+            background-position: center;
+            opacity: var(--bg-opacity);
+            z-index: -1;
+            transition: opacity 0.2s ease;
+        }
+        .custom-box { position: relative; transition: all 0.3s ease; border-radius: var(--box-radius); overflow: hidden; }
+        
+        /* สไตล์สำหรับรูปพื้นหลังของแต่ละกล่องกรอบ */
+        .box-bg-image {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-size: cover;
+            background-position: center;
+            z-index: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+        }
+        .box-content { position: relative; z-index: 1; }
+
+        [contenteditable="true"] { outline: none; padding: 2px 4px; border-radius: 4px; transition: background 0.2s; }
+        [contenteditable="true"]:hover { background: rgba(0,0,0,0.05); cursor: pointer; }
+        [contenteditable="true"]:focus { background: rgba(0,0,0,0.02); border-bottom: 2px dashed #A581CC; }
+        
+        /* สติกเกอร์ในช่องปฏิทิน */
+        .sticker-container { position: relative; display: inline-block; max-width: 100%; margin-top: 4px; cursor: context-menu; }
+        .sticker-img { max-width: 1000px; max-height: 1000px; transition: width 0.1s ease; object-fit: contain; }
+        .sticker-tools { position: absolute; top: -12px; left: 0; display: none; background: rgba(255,255,255,0.9); border-radius: 4px; padding: 1px 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); z-index: 10; }
+        .sticker-container:hover .sticker-tools { display: flex; gap: 4px; }
+        
+        /* ซ่อนส่วนจัดการเมื่ออยู่ในโหมดลูกค้า */
+        .client-active .btn-delete-row,
+        .client-active .box-config-panel,
+        .client-active #artistControls,
+        .client-active #btnAddQueue,
+        .client-active #btnAddCustomer,
+        .client-active #paymentStatusMenu,
+        .client-active #artistDecorationControls,
+        .client-active #artistStickerControls { display: none !important; }
+    </style>
+</head>
+<body class="font-sans text-[#4A3E56]">
+
+    <div id="bgOverlay" class="bg-overlay"></div>
+
+    <div class="max-w-7xl mx-auto p-6" id="mainContainer">
+        
+        <!-- ⚙️ แผงควบคุมการปรับแต่ง -->
+        <div id="designerMenu" class="bg-white/90 backdrop-blur-md p-4 rounded-2xl shadow-md mb-6 space-y-4 border border-purple-100">
+            <div class="flex flex-wrap justify-between items-center gap-4">
+                <div class="flex items-center gap-2">
+                    <span class="bg-purple-100 text-purple-700 px-3 py-1 rounded-full text-xs font-bold" id="lblManageMode">🎨 โหมดจัดการและแต่งตาราง</span>
+                    <button id="btnRole" onclick="toggleRole()" class="bg-[#A581CC] text-white px-3 py-1 rounded-full text-xs font-semibold shadow-sm hover:scale-105 transition">
+                        <span id="textRole">โหมดนักวาด (แก้ไขได้)</span>
+                    </button>
+                    <!-- ปุ่มตั้งรหัสผ่านล็อกโหมดสำหรับนักวาด -->
+                    <button id="btnSetPassword" onclick="setLockPassword()" class="bg-gray-500 text-white px-3 py-1 rounded-full text-xs font-semibold shadow-sm hover:scale-105 transition">
+                        <i class="fa-solid fa-key"></i> <span id="lblBtnSetPassword">ตั้งรหัสล็อกโหมด</span>
+                    </button>
+                </div>
+                <!-- 🌐 ตัวเลือก 5 ภาษา -->
+                <select id="langSelect" onchange="changeLanguage()" class="border rounded-lg p-1 text-sm bg-white cursor-pointer">
+                    <option value="th">🇹🇭 ไทย</option>
+                    <option value="en">🇺🇸 English</option>
+                    <option value="jp">🇯🇵 日本語</option>
+                    <option value="kr">🇰🇷 한국어</option>
+                    <option value="cn">🇨🇳 中文</option>
+                </select>
+            </div>
+
+            <div id="artistDecorationControls" class="grid grid-cols-1 md:grid-cols-4 gap-4 pt-2 border-t text-xs">
+                <!-- 1. เลือกสีพื้นหลังเอง -->
+                <div class="space-y-1">
+                    <label class="block font-bold text-gray-600" id="lblBgColor">🎨 สีพื้นหลังเว็บ:</label>
+                    <input type="color" id="bgColorPicker" value="#F3EEFA" oninput="customBgColor(this.value)" class="w-full h-8 cursor-pointer rounded-lg border">
+                </div>
+                
+                <!-- 2. ใส่รูปพื้นหลัง & ปรับความชัด/จาง & ปุ่มลบรูป -->
+                <div class="space-y-1">
+                    <label class="block font-bold text-gray-600" id="lblBgImage">🖼️ รูปพื้นหลัง:</label>
+                    <input type="file" id="bgUpload" accept="image/*" onchange="uploadBackground(event)" class="w-full text-xs block mb-1">
+                    <div class="flex items-center gap-2">
+                        <input type="range" id="opacitySlider" min="0" max="1" step="0.1" value="1" oninput="changeOpacity(this.value)" class="w-full accent-purple-500">
+                        <button onclick="removeBackground()" class="bg-red-100 text-red-600 px-2 py-1 rounded hover:bg-red-200 transition" id="btnDelBg"><i class="fa-solid fa-trash"></i> ลบรูป</button>
+                    </div>
+                </div>
+
+                <!-- 3. ปรับรูปทรงกรอบ -->
+                <div class="space-y-1">
+                    <label class="block font-bold text-gray-600" id="lblBoxShape">📐 รูปทรงกรอบกล่อง:</label>
+                    <select id="shapeSelect" onchange="changeBoxShape(this.value)" class="w-full border rounded-lg p-1 bg-white">
+                        <option value="1rem" id="optShapeSmooth">✨ ทรงมนละมุน</option>
+                        <option value="2rem" id="optShapeRound">🟡 ทรงกลมมนพิเศษ</option>
+                        <option value="0.25rem" id="optShapeModern">📐 ทรงเหลี่ยมโมเดิร์น</option>
+                        <option value="0px" id="optShapeSharp">📦 ทรงเหลี่ยมคมขอบ</option>
+                    </select>
+                </div>
+
+                <!-- 4. เลือกสีระบายช่องปฏิทินอิสระ -->
+                <div class="space-y-1">
+                    <label class="block font-bold text-gray-600" id="lblPaintColor">🖌️ เลือกสีระบายช่องปฏิทิน:</label>
+                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                        <input type="color" id="cellColorPicker" value="#FFE5EC" oninput="customCellColor(this.value)" class="w-10 h-7 cursor-pointer rounded-md border" title="เลือกสีระบาย">
+                        <button onclick="setEraserMode()" class="bg-red-400 text-white px-2 py-1.5 rounded-md hover:bg-red-500 transition text-[10px]" id="btnEraser">❌ ล้างสีช่อง</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- แถบอัปโหลดและเลือกสติกเกอร์ -->
+            <div id="artistStickerControls" class="pt-2 border-t text-xs space-y-2">
+                <p class="font-bold text-purple-600" id="lblStickerTitle">🧸 คลังสติกเกอร์ (คลิกเพื่อแปะลงปฏิทิน / 🖱️ <span class="text-red-500">คลิกขวาที่สติกเกอร์ในตารางเพื่อลบออกทันที</span>):</p>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div id="stickerList" class="flex gap-2 items-center">
+                        <img src="https://cdn-icons-png.flaticon.com/512/4359/4359922.png" onclick="selectSticker(this.src)" class="w-8 h-8 border rounded p-0.5 cursor-pointer hover:scale-110 transition bg-white">
+                        <img src="https://cdn-icons-png.flaticon.com/512/2584/2584602.png" onclick="selectSticker(this.src)" class="w-8 h-8 border rounded p-0.5 cursor-pointer hover:scale-110 transition bg-white">
+                    </div>
+                    <div class="border-l pl-3">
+                        <label class="bg-purple-100 hover:bg-purple-200 text-purple-700 font-semibold px-2 py-1 rounded cursor-pointer transition">
+                            <span id="lblStickerUploadBtn">+ อัปโหลดสติกเกอร์เอง (สูงสุด 6 รูป)</span>
+                            <input type="file" id="stickerUpload" accept="image/*" multiple onchange="uploadCustomSticker(event)" class="hidden">
+                        </label>
+                    </div>
+                    <button onclick="clearSelectedSticker()" id="btnClearSticker" class="text-gray-500 hover:text-red-500 font-medium hidden">🚫 ยกเลิกเลือกสติกเกอร์</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 🍇 หัวข้อเว็บ -->
+        <header class="flex flex-wrap justify-between items-center mb-6 bg-white/60 backdrop-blur-sm p-4 custom-box shadow-sm gap-4">
+            <h1 id="webTitle" contenteditable="true" oninput="saveAllData()" class="text-2xl font-bold text-[#A581CC]">🍇 พิมพ์ตั้งชื่อร้านคุณตรงนี้ได้เลย</h1>
+            
+            <!-- 📅 ส่วนเลือกเดือน/ปี -->
+            <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl shadow-sm">
+                <button onclick="prevMonth()" class="text-purple-600 hover:bg-purple-50 p-1 rounded"><i class="fa-solid fa-chevron-left"></i></button>
+                <select id="monthSelect" onchange="updateCalendar(); saveAllData();" class="font-bold text-sm bg-transparent cursor-pointer outline-none"></select>
+                <select id="yearSelect" onchange="updateCalendar(); saveAllData();" class="font-bold text-sm bg-transparent cursor-pointer outline-none"></select>
+                <button onclick="nextMonth()" class="text-purple-600 hover:bg-purple-50 p-1 rounded"><i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+        </header>
+
+        <!-- แผงหลัก -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            
+            <!-- ⬅️ ฝั่งซ้าย -->
+            <div class="md:col-span-1 space-y-6">
+                
+                <!-- [กรอบที่ 1] ตั้งเวลาแจ้งเตือนเดดไลน์ -->
+                <div id="artistControls" class="bg-white/90 backdrop-blur-sm p-5 custom-box shadow-sm border-l-4 border-red-400">
+                    <div id="bgImg_artistControls" class="box-bg-image"></div>
+                    <div class="box-content">
+                        <!-- แผงปรับแต่งเฉพาะกรอบนี้ -->
+                        <div class="box-config-panel bg-red-50/80 p-2 rounded-lg mb-3 text-[10px] space-y-1.5 border border-red-100">
+                            <span class="font-bold text-red-700" id="lblBoxConfig_artistControls">🛠️ ปรับแต่งกรอบเดดไลน์:</span>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label><span id="lblBoxBgColor_artistControls">🎨 สีพื้น:</span> <input type="color" id="boxBgColor_artistControls" value="#ffffff" oninput="changeBoxBgColor('artistControls', this.value)" class="w-5 h-4 cursor-pointer align-middle"></label>
+                                <label class="bg-white px-1.5 py-0.5 rounded border border-gray-300 cursor-pointer hover:bg-gray-100"><span id="lblBoxBgImg_artistControls">🖼️ ใส่รูป</span> <input type="file" accept="image/*" onchange="changeBoxBgImage(event, 'artistControls')" class="hidden"></label>
+                                <label class="flex items-center gap-1"><span id="lblBoxBgOpacity_artistControls">🎚️ จาง:</span> <input type="range" id="boxBgOpacity_artistControls" min="0" max="1" step="0.1" value="0.5" oninput="changeBoxBgOpacity('artistControls', this.value)" class="w-12 accent-red-400"></label>
+                                <button onclick="clearBoxStyle('artistControls')" class="bg-gray-200 px-1.5 py-0.5 rounded hover:bg-gray-300 text-gray-700 font-bold" id="btnClearBoxStyle_artistControls">✨ กรอบใส</button>
+                            </div>
+                        </div>
+
+                        <h2 class="font-bold text-md mb-2 text-red-500" id="titleSetDeadline"><i class="fa-solid fa-clock"></i> ตั้งเวลาเตือนเดดไลน์</h2>
+                        <div class="space-y-3 text-sm">
+                            <input type="text" id="jobName" oninput="saveAllData()" placeholder="ชื่อคิวงาน" class="w-full border rounded-lg p-2 text-xs bg-white/80">
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="date" id="jobDate" onchange="saveAllData()" class="w-full border rounded-lg p-1.5 text-xs bg-white/80">
+                                <input type="time" id="jobTime" onchange="saveAllData()" class="w-full border rounded-lg p-1.5 text-xs bg-white/80">
+                            </div>
+                            
+                            <!-- แผงเลือกเสียงแจ้งเตือนและการปรับระดับเสียง -->
+                            <div class="space-y-2 text-[11px] bg-white/70 p-2 rounded-lg border">
+                                <label class="block font-bold text-gray-600" id="lblChooseSound">🔔 เลือกเสียงเตือนเดดไลน์:</label>
+                                <select id="soundSelect" onchange="saveAllData()" class="w-full border rounded p-1 bg-white">
+                                    <option value="normal" id="optSoundNormal">🔊 เสียงปกติ (Beep)</option>
+                                    <option value="custom1" id="optCustom1" disabled>📁 เสียงคุณอัปโหลด 1</option>
+                                    <option value="custom2" id="optCustom2" disabled>📁 เสียงที่คุณอัปโหลด 2</option>
+                                </select>
+                                
+                                <!-- แถบเลื่อนปรับความดัง-เบาเสียงเสียง -->
+                                <div class="space-y-0.5 pt-1">
+                                    <div class="flex justify-between text-gray-500 font-semibold">
+                                        <span id="lblVolume">🎚️ ปรับระดับเสียง:</span>
+                                        <span id="volumeVal">80%</span>
+                                    </div>
+                                    <input type="range" id="volumeSlider" min="0" max="1" step="0.1" value="0.8" oninput="updateVolumeDisplay(this.value); saveAllData();" class="w-full accent-red-400 cursor-pointer">
+                                </div>
+
+                                <div class="pt-1 border-t border-gray-200">
+                                    <label class="text-purple-600 hover:underline cursor-pointer block font-semibold" id="lblAddSound">
+                                        + เพิ่มไฟล์เสียงเอง (สูงสุด 2 ไฟล์, ไม่เกิน 30 วิ)
+                                        <input type="file" id="soundUpload" accept="audio/*" multiple onchange="uploadCustomSound(event)" class="hidden">
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="flex gap-2">
+                                <button onclick="setDeadlineAlert()" class="flex-1 bg-red-400 hover:bg-red-500 text-white font-bold p-1.5 rounded-lg text-xs transition" id="btnSaveAlert">บันทึกตัวแจ้งเตือน</button>
+                                <button onclick="cancelDeadlineAlert()" class="bg-gray-300 hover:bg-gray-400 text-gray-700 font-semibold p-1.5 rounded-lg text-xs transition" id="btnCancelAlert" title="ยกเลิก/ล้างค่า">❌</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- [กรอบที่ 2] รายการคิวงานประจำเดือน -->
+                <div id="queueBox" class="bg-white/90 backdrop-blur-sm p-5 custom-box shadow-sm block-container">
+                    <div id="bgImg_queueBox" class="box-bg-image"></div>
+                    <div class="box-content">
+                        <!-- แผงปรับแต่งเฉพาะกรอบนี้ -->
+                        <div class="box-config-panel bg-purple-50/80 p-2 rounded-lg mb-3 text-[10px] space-y-1.5 border border-purple-100">
+                            <span class="font-bold text-purple-700" id="lblBoxConfig_queueBox">🛠️ ปรับแต่งกรอบคิวงาน:</span>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label><span id="lblBoxBgColor_queueBox">🎨 สีพื้น:</span> <input type="color" id="boxBgColor_queueBox" value="#ffffff" oninput="changeBoxBgColor('queueBox', this.value)" class="w-5 h-4 cursor-pointer align-middle"></label>
+                                <label class="bg-white px-1.5 py-0.5 rounded border border-gray-300 cursor-pointer hover:bg-gray-100"><span id="lblBoxBgImg_queueBox">🖼️ ใส่รูป</span> <input type="file" accept="image/*" onchange="changeBoxBgImage(event, 'queueBox')" class="hidden"></label>
+                                <label class="flex items-center gap-1"><span id="lblBoxBgOpacity_queueBox">🎚️ จาง:</span> <input type="range" id="boxBgOpacity_queueBox" min="0" max="1" step="0.1" value="0.5" oninput="changeBoxBgOpacity('queueBox', this.value)" class="w-12 accent-purple-400"></label>
+                                <button onclick="clearBoxStyle('queueBox')" class="bg-gray-200 px-1.5 py-0.5 rounded hover:bg-gray-300 text-gray-700 font-bold" id="btnClearBoxStyle_queueBox">✨ กรอบใส</button>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-between items-center mb-2">
+                            <div class="flex items-center gap-2">
+                                <h2 class="font-bold text-base text-purple-600" id="titleQueueStatus">📊 รายการคิวงานประจำเดือน</h2>
+                                <button onclick="toggleQueueListCollapse()" id="btnToggleQueue" class="bg-purple-100 hover:bg-purple-200 text-purple-700 font-bold text-xs px-2 py-0.5 rounded transition" title="เปิด/ปิด รายการคิว">
+                                    🔽
+                                </button>
+                            </div>
+                            <button id="btnAddQueue" onclick="addQueueRow()" class="bg-purple-100 hover:bg-purple-200 text-purple-700 text-xs px-2 py-1 rounded-md font-bold transition">+ เพิ่มคิว</button>
+                        </div>
+                        <div id="queueListCollapsibleSection" class="transition-all duration-300">
+                            <div id="queueContainer" oninput="saveAllData()" class="space-y-2 mt-3">
+                                <div class="flex items-center gap-2 p-2 bg-white/70 border rounded-lg group">
+                                    <div class="flex-1 flex justify-between text-xs font-semibold" contenteditable="true"><span class="q-item">🟢 คิวที่ 1: คุณพรีม (ลงสี)</span> <span class="q-percent">80%</span></div>
+                                    <button onclick="this.parentElement.remove(); saveAllData();" class="text-red-400 hover:text-red-600 text-xs btn-delete-row hidden group-hover:block transition"><i class="fa-solid fa-trash"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- [กรอบที่ 3] ทำเนียบรายชื่อลูกค้า -->
+                <div id="customerBox" class="bg-white/90 backdrop-blur-sm p-5 custom-box shadow-sm block-container">
+                    <div id="bgImg_customerBox" class="box-bg-image"></div>
+                    <div class="box-content">
+                        <!-- แผงปรับแต่งเฉพาะกรอบนี้ -->
+                        <div class="box-config-panel bg-blue-50/80 p-2 rounded-lg mb-3 text-[10px] space-y-1.5 border border-blue-100">
+                            <span class="font-bold text-blue-700" id="lblBoxConfig_customerBox">🛠️ ปรับแต่งกรอบทำเนียบลูกค้า:</span>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label><span id="lblBoxBgColor_customerBox">🎨 สีพื้น:</span> <input type="color" id="boxBgColor_customerBox" value="#ffffff" oninput="changeBoxBgColor('customerBox', this.value)" class="w-5 h-4 cursor-pointer align-middle"></label>
+                                <label class="bg-white px-1.5 py-0.5 rounded border border-gray-300 cursor-pointer hover:bg-gray-100"><span id="lblBoxBgImg_customerBox">🖼️ ใส่รูป</span> <input type="file" accept="image/*" onchange="changeBoxBgImage(event, 'customerBox')" class="hidden"></label>
+                                <label class="flex items-center gap-1"><span id="lblBoxBgOpacity_customerBox">🎚️ จาง:</span> <input type="range" id="boxBgOpacity_customerBox" min="0" max="1" step="0.1" value="0.5" oninput="changeBoxBgOpacity('customerBox', this.value)" class="w-12 accent-blue-400"></label>
+                                <button onclick="clearBoxStyle('customerBox')" class="bg-gray-200 px-1.5 py-0.5 rounded hover:bg-gray-300 text-gray-700 font-bold" id="btnClearBoxStyle_customerBox">✨ กรอบใส</button>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-between items-center mb-2 border-b pb-1">
+                            <div class="flex items-center gap-2">
+                                <h2 class="font-bold text-base text-blue-600" id="titleCustomers"><i class="fa-solid fa-users"></i> ทำเนียบรายชื่อลูกค้า</h2>
+                                <button onclick="toggleCustomerListCollapse()" id="btnToggleCustomer" class="bg-blue-100 hover:bg-blue-200 text-blue-700 font-bold text-xs px-2 py-0.5 rounded transition" title="เปิด/ปิด รายชื่อ">
+                                    🔽
+                                </button>
+                            </div>
+                            <button id="btnAddCustomer" onclick="addCustomerRow()" class="bg-blue-100 hover:bg-blue-200 text-blue-700 text-xs px-2 py-1 rounded-md font-bold transition">+ เพิ่มรายชื่อ</button>
+                        </div>
+                        
+                        <div id="customerListCollapsibleSection" class="transition-all duration-300">
+                            <!-- เมนูเลือกสีกดเปลี่ยนสถานะการเงิน -->
+                            <div id="paymentStatusMenu" class="space-y-1 my-2 bg-blue-50/50 p-2 rounded-xl text-[10px]">
+                                <p class="font-bold text-blue-700 mb-1" id="lblPayMenuDesc">💰 คลิกเลือกสถานะเงิน แล้วจิ้มที่กล่องรายชื่อด้านล่างเพื่อเปลี่ยนสีคิว:</p>
+                                <div class="flex flex-wrap gap-1">
+                                    <button onclick="setCustomerColor('#C1E1C1')" class="px-2 py-1 rounded bg-[#C1E1C1] text-green-800 font-bold hover:scale-105 transition" id="btnPaySuccess">💵 จ่ายแล้ว</button>
+                                    <button onclick="setCustomerColor('#FDFD96')" class="px-2 py-1 rounded bg-[#FDFD96] text-yellow-800 font-bold hover:scale-105 transition" id="btnPayPending">⏳ รอจ่าย</button>
+                                    <button onclick="setCustomerColor('#FF6961')" class="px-2 py-1 rounded bg-[#FF6961] text-red-800 font-bold hover:scale-105 transition" id="btnPayNotYet">❌ ยังไม่จ่าย</button>
+                                    <button onclick="setCustomerColor('#AEC6CF')" class="px-2 py-1 rounded bg-[#AEC6CF] text-blue-800 font-bold hover:scale-105 transition" id="btnPayDeposit">💎 มัดจำแล้ว</button>
+                                    <button onclick="setCustomerColor('transparent')" class="px-1.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:scale-105 transition" id="btnPayClear">ล้างสี</button>
+                                </div>
+                            </div>
+
+                            <div id="customerContainer" oninput="saveAllData()" class="space-y-2 mt-3 max-h-60 overflow-y-auto pr-1">
+                                <div onclick="paintCustomerBox(this)" class="flex items-center gap-2 p-2 bg-white/70 border rounded-lg group cursor-pointer transition hover:border-blue-300 border border-transparent">
+                                    <div class="flex-1 text-xs customer-item" contenteditable="true">คุณพรีม (Twitter) - จองคิวเรียบร้อย</div>
+                                    <button onclick="event.stopPropagation(); this.parentElement.remove(); saveAllData();" class="text-red-400 hover:text-red-600 text-xs btn-delete-row hidden group-hover:block transition"><i class="fa-solid fa-trash"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ➡️ ฝั่งขวา: ปฏิทิน -->
+            <div id="calendarBox" class="md:col-span-2 bg-white/90 backdrop-blur-sm p-6 custom-box shadow-sm">
+                <div id="bgImg_calendarBox" class="box-bg-image"></div>
+                <div class="box-content">
+                    <!-- แผงปรับแต่งเฉพาะกรอบนี้ -->
+                    <div class="box-config-panel bg-purple-50/80 p-2 rounded-lg mb-3 text-[10px] space-y-1.5 border border-purple-100">
+                        <span class="font-bold text-purple-700" id="lblBoxConfig_calendarBox">🛠️ ปรับแต่งกรอบปฏิทิน:</span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label><span id="lblBoxBgColor_calendarBox">🎨 สีพื้น:</span> <input type="color" id="boxBgColor_calendarBox" value="#ffffff" oninput="changeBoxBgColor('calendarBox', this.value)" class="w-5 h-4 cursor-pointer align-middle"></label>
+                            <label class="bg-white px-1.5 py-0.5 rounded border border-gray-300 cursor-pointer hover:bg-gray-100"><span id="lblBoxBgImg_calendarBox">🖼️ ใส่รูป</span> <input type="file" accept="image/*" onchange="changeBoxBgImage(event, 'calendarBox')" class="hidden"></label>
+                            <label class="flex items-center gap-1"><span id="lblBoxBgOpacity_calendarBox">🎚️ จาง:</span> <input type="range" id="boxBgOpacity_calendarBox" min="0" max="1" step="0.1" value="0.5" oninput="changeBoxBgOpacity('calendarBox', this.value)" class="w-12 accent-purple-400"></label>
+                            <button onclick="clearBoxStyle('calendarBox')" class="bg-gray-200 px-1.5 py-0.5 rounded hover:bg-gray-300 text-gray-700 font-bold" id="btnClearBoxStyle_calendarBox">✨ กรอบใส</button>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="font-bold text-xl" id="titleCalendar">📅 ตารางคิวงานนักวาด</h2>
+                        <div class="flex gap-2 text-[10px]">
+                            <span class="px-2 py-0.5 rounded-full bg-[#FFE5EC] text-[#FF5C8A]" contenteditable="true" oninput="saveAllData()" id="tagCm">● คอมมิชชัน</span>
+                            <span class="px-2 py-0.5 rounded-full bg-[#E8F5E9] text-[#4CAF50]" contenteditable="true" oninput="saveAllData()" id="tagPersonal">● งานส่วนตัว</span>
+                            <span class="px-2 py-0.5 rounded-full bg-[#E3F2FD] text-[#2196F3]" contenteditable="true" oninput="saveAllData()" id="tagHoliday">● วันหยุด</span>
+                        </div>
+                    </div>
+
+                    <!-- วันในสัปดาห์ -->
+                    <div class="grid grid-cols-7 gap-2 text-center text-sm font-semibold border-b pb-2 mb-2">
+                        <div class="text-red-500" id="daySun">อา</div><div id="dayMon">จ</div><div id="dayTue">อ</div><div id="dayWed">พ</div><div id="dayThu">พฤ</div><div id="dayFri">ศ</div><div class="text-blue-500" id="daySat">ส</div>
+                    </div>
+                    
+                    <div id="calendarGrid" oninput="saveAllData()" class="grid grid-cols-7 gap-2 text-left text-xs"></div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- กล่องแจ้งเตือนเดดไลน์ -->
+    <div id="deadlineAlert" class="fixed top-5 right-5 bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded-xl shadow-lg hidden z-50 flex items-start gap-3 min-w-[280px]">
+        <div class="flex items-center gap-2 flex-1">
+            <i class="fa-solid fa-bell animate-bounce text-xl"></i>
+            <div><p class="font-bold" id="alertTitle">🚨 ถึงเวลาเดดไลน์แล้ว!</p><p class="text-xs font-medium mt-0.5" id="alertDesc"></p></div>
+        </div>
+        <button onclick="closeAlertBox()" class="text-red-500 hover:text-red-800 font-bold text-sm px-1.5 py-0.5 hover:bg-red-200/50 rounded transition">✕</button>
+    </div>
+
+    <script>
+        let currentBgPaint = '#FFE5EC';
+        let currentCustomerPaint = 'transparent';
+        let isEraserMode = false;
+        let isArtist = true;
+        let deadlineTimer = null;
+        let selectedStickerSrc = null; 
+        let customStickerCount = 0;
+        let globalVolume = 0.8;
+        let isCustomerListCollapsed = false; 
+        let isQueueListCollapsed = false;
+        
+        let activeAudio = null;
+        const soundLibrary = {
+            normal: "https://actions.google.com/sounds/v1/alarms/digital_watch_alarm_long.ogg",
+            custom1: null,
+            custom2: null
+        };
+
+        let currentDate = new Date(2026, 6, 1); 
+        
+        const langData = {
+            th: {
+                manageMode: "🎨 โหมดจัดการและแต่งตาราง", roleArtist: "โหมดนักวาด (แก้ไขได้)", roleClient: "โหมดลูกค้า (ดูได้อย่างเดียว)",
+                btnSetPassword: "ตั้งรหัสล็อกโหมด",
+                bgColor: "🎨 สีพื้นหลังเว็บ:", bgImg: "🖼️ รูปพื้นหลัง:", delBg: "ลบรูป", boxShape: "📐 รูปทรงกรอบกล่อง:",
+                shapeSmooth: "✨ ทรงมนละมุน", shapeRound: "🟡 ทรงกลมมนพิเศษ", shapeModern: "📐 ทรงเหลี่ยมโมเดิร์น", shapeSharp: "📦 ทรงเหลี่ยมคมขอบ",
+                paintColor: "🖌️ เลือกสีระบายช่องปฏิทิน:", eraser: "❌ ล้างสีช่อง", webTitle: "🍇 พิมพ์ตั้งชื่อร้านคุณตรงนี้ได้เลย",
+                setDeadline: "⏰ ตั้งเวลาเตือนเดดไลน์", placeholderJob: "ชื่อคิวงาน", saveAlert: "บันทึกตัวแจ้งเตือน",
+                qStatus: "📊 รายการคิวงานประจำเดือน", addQ: "+ เพิ่มคิว", customers: "👥 ทำเนียบรายชื่อลูกค้า", addCust: "+ เพิ่มรายชื่อ",
+                calTitle: "📅 ตารางคิวงานนักวาด", tagCm: "● คอมมิชชัน", tagPersonal: "● คอมมิชชัน", tagPers: "● งานส่วนตัว", tagHol: "● วันหยุด",
+                sun: "อา", mon: "จ", tue: "อ", wed: "พ", thu: "พฤ", fri: "ศ", sat: "ส",
+                months: ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"],
+                alertTitle: "🚨 ถึงเวลาเดดไลน์แล้ว!", alertPrompt: "กรุณาเลือกวันที่ก่อนค่ะ", alertSave: "ตั้งเวลาเตือนงานเรียบร้อยแล้ว",
+                cellPlaceholder: "ใส่คิวงาน...", chooseSound: "🔔 เลือกเสียงเตือนเดดไลน์:", soundNormal: "🔊 เสียงปกติ (Beep)",
+                volume: "🎚️ ปรับระดับเสียง:", addSound: "+ เพิ่มไฟล์เสียงเอง (สูงสุด 2 ไฟล์, ไม่เกิน 30 วิ)",
+                payMenuDesc: "💰 คลิกเลือกสถานะเงิน แล้วจิ้มที่กล่องรายชื่อด้านล่างเพื่อเปลี่ยนสีคิว:",
+                paySuccess: "💵 จ่ายแล้ว", payPending: "⏳ รอจ่าย", payNotYet: "❌ ยังไม่จ่าย", payDeposit: "💎 มัดจำแล้ว", payClear: "ล้างสี",
+                stickerTitle: "🧸 คลังสติกเกอร์ (คลิกเพื่อแปะลงปฏิทิน / 🖱️ <span class='text-red-500'>คลิกขวาที่สติกเกอร์ในตารางเพื่อลบออกทันที</span>):",
+                stickerUploadBtn: "+ อัปโหลดสติกเกอร์เอง (สูงสุด 6 รูป)",
+                boxConfig_artistControls: "🛠️ ปรับแต่งกรอบเดดไลน์:", boxBgColor_artistControls: "🎨 สีพื้น:", boxBgImg_artistControls: "🖼️ ใส่รูป", boxBgOpacity_artistControls: "🎚️ จาง:", clearBoxStyle_artistControls: "✨ กรอบใส",
+                boxConfig_queueBox: "🛠️ ปรับแต่งกรอบคิวงาน:", boxBgColor_queueBox: "🎨 สีพื้น:", boxBgImg_queueBox: "🖼️ ใส่รูป", boxBgOpacity_queueBox: "🎚️ จาง:", clearBoxStyle_queueBox: "✨ กรอบใส",
+                boxConfig_customerBox: "🛠️ ปรับแต่งกรอบทำเนียบลูกค้า:", boxBgColor_customerBox: "🎨 สีพื้น:", boxBgImg_customerBox: "🖼️ ใส่รูป", boxBgOpacity_customerBox: "🎚️ จาง:", clearBoxStyle_customerBox: "✨ กรอบใส",
+                boxConfig_calendarBox: "🛠️ ปรับแต่งกรอบปฏิทิน:", boxBgColor_calendarBox: "🎨 สีพื้น:", boxBgImg_calendarBox: "🖼️ ใส่รูป", boxBgOpacity_calendarBox: "🎚️ จาง:", clearBoxStyle_calendarBox: "✨ กรอบใส",
+                alertSetPwdPrompt: "🔑 ตั้งค่ารหัสผ่านสำหรับสลับกลับมาเป็นโหมดนักวาด:\n(หากไม่ตั้งหรือปล่อยว่าง จะเป็นการยกเลิกรหัสล็อก)", alertUnlockSuccess: "🔓 ยกเลิกรหัสผ่านเรียบร้อย! ตอนนี้ใครๆ ก็กดสลับโหมดได้ปกติค่ะ", alertLockSuccess: "🔒 ตั้งรหัสผ่านล็อกโหมดสำเร็จ! ลูกค้าจะไม่สามารถแอบเปลี่ยนกลับเป็นโหมดนักวาดได้แล้วค่ะ", alertInputPwdPrompt: "🔒 กรุณากรอกรหัสผ่านเพื่อสลับกลับเป็นโหมดนักวาด:", alertWrongPwd: "❌ รหัสผ่านไม่ถูกต้อง! คุณไม่สามารถเปลี่ยนโหมดและแก้ไขข้อมูลของนักวาดได้ค่ะ", alertStickerLimit: "อัปโหลดสติกเกอร์เองได้สูงสุด 6 รูปค่ะ 💖", alertAudioSuccess: "เพิ่มไฟล์เสียงเรียบร้อยแล้วค่ะ 🎵", alertCancelAlertSuccess: "🗑️ ยกเลิกการตั้งเวลาแจ้งเตือนเรียบร้อยแล้วค่ะ"
+            },
+            en: {
+                manageMode: "🎨 Customization Mode", roleArtist: "Artist Mode (Editable)", roleClient: "Client Mode (View Only)",
+                btnSetPassword: "Set Lock Password",
+                bgColor: "🎨 Web Background Color:", bgImg: "🖼️ Background Image:", delBg: "Delete", boxShape: "📐 Box Border Shape:",
+                shapeSmooth: "✨ Smooth Round", shapeRound: "🟡 Extra Round", shapeModern: "📐 Modern Square", shapeSharp: "📦 Sharp Edge",
+                paintColor: "🖌️ Choose Calendar Paint Color:", eraser: "❌ Clear Cell Color", webTitle: "🍇 Type Your Studio Name Here",
+                setDeadline: "⏰ Set Deadline Alert", placeholderJob: "Job/Queue Name", saveAlert: "Save Alert",
+                qStatus: "📊 Monthly Queue List", addQ: "+ Add Queue", customers: "👥 Customer Directory", addCust: "+ Add Customer",
+                calTitle: "📅 Artist Schedule", tagCm: "● Commission", tagPersonal: "● Commission", tagPers: "● Personal Work", tagHol: "● Holiday",
+                sun: "Sun", mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat",
+                months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+                alertTitle: "🚨 Deadline Reached!", alertPrompt: "Please select a date first", alertSave: "Alert has been set successfully",
+                cellPlaceholder: "Enter task...", chooseSound: "🔔 Choose Alert Sound:", soundNormal: "🔊 Normal Sound (Beep)",
+                volume: "🎚️ Volume level:", addSound: "+ Upload Custom Sound (Max 2 files, < 30s)",
+                payMenuDesc: "💰 Click money status, then tap client list below to paint row color:",
+                paySuccess: "💵 Paid", payPending: "⏳ Pending", payNotYet: "❌ Unpaid", payDeposit: "💎 Deposit", payClear: "Clear Color",
+                stickerTitle: "🧸 Sticker Collection (Click to stamp / 🖱️ <span class='text-red-500'>Right-click sticker on calendar to delete instantly</span>):",
+                stickerUploadBtn: "+ Upload Custom Sticker (Max 6 images)",
+                boxConfig_artistControls: "🛠️ Edit Deadline Box:", boxBgColor_artistControls: "🎨 Background:", boxBgImg_artistControls: "🖼️ Image", boxBgOpacity_artistControls: "🎚️ Opacity:", clearBoxStyle_artistControls: "✨ Transparent",
+                boxConfig_queueBox: "🛠️ Edit Queue Box:", boxBgColor_queueBox: "🎨 Background:", boxBgImg_queueBox: "🖼️ Image", boxBgOpacity_queueBox: "🎚️ Opacity:", clearBoxStyle_queueBox: "✨ Transparent",
+                boxConfig_customerBox: "🛠️ Edit Customer Box:", boxBgColor_customerBox: "🎨 Background:", boxBgImg_customerBox: "🖼️ Image", boxBgOpacity_customerBox: "🎚️ Opacity:", clearBoxStyle_customerBox: "✨ Transparent",
+                boxConfig_calendarBox: "🛠️ Edit Calendar Box:", boxBgColor_calendarBox: "🎨 Background:", boxBgImg_calendarBox: "🖼️ Image", boxBgOpacity_calendarBox: "🎚️ Opacity:", clearBoxStyle_calendarBox: "✨ Transparent",
+                alertSetPwdPrompt: "🔑 Set password to switch back to Artist Mode:\n(Leave blank to cancel password lock)", alertUnlockSuccess: "🔓 Password removed successfully!", alertLockSuccess: "🔒 Password lock activated! Clients cannot switch back to Artist Mode.", alertInputPwdPrompt: "🔒 Please enter password to switch back to Artist Mode:", alertWrongPwd: "❌ Incorrect password! Action denied.", alertStickerLimit: "You can upload up to 6 custom stickers 💖", alertAudioSuccess: "Audio file added successfully 🎵", alertCancelAlertSuccess: "🗑️ Deadline alert cancelled successfully"
+            },
+            jp: {
+                manageMode: "🎨 管理・カスタマイズモード", roleArtist: "絵描きモード (編集可能)", roleClient: "閲覧モード (表示のみ)",
+                btnSetPassword: "ロックパスワード設定",
+                bgColor: "🎨 背景色:", bgImg: "🖼️ 背景画像:", delBg: "削除", boxShape: "📐 ボックスの形状:",
+                shapeSmooth: "✨ 丸み", shapeRound: "🟡 特別な丸み", shapeModern: "📐 モダン四角", shapeSharp: "📦 シャープエッジ",
+                paintColor: "🖌️ カレンダーของ塗りつぶし色:", eraser: "❌ เซล色クリア", webTitle: "🍇 ここにスタジオ名を入力してください",
+                setDeadline: "⏰ 締め切りアラーム設定", placeholderJob: "依頼名/キュー名", saveAlert: "アラームを保存",
+                qStatus: "📊 今月のスケジュール一覧", addQ: "+ キュー追加", customers: "👥 顧客名簿一覧", addCust: "+ 顧客追加",
+                calTitle: "📅 スケジュール帳", tagCm: "● コミッション", tagPersonal: "● コミッション", tagPers: "● 個人制作", tagHol: "● 休日",
+                sun: "日", mon: "月", tue: "火", wed: "水", thu: "木", fri: "金", sat: "土",
+                months: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+                alertTitle: "🚨 締め切り時間です！", alertPrompt: "日付を選択してください", alertSave: "アラームが正常に設定されました",
+                cellPlaceholder: "タスク入力...", chooseSound: "🔔 アラーム音選択:", soundNormal: "🔊 通常音 (Beep)",
+                volume: "🎚️ 音量調整:", addSound: "+ 自作音源追加 (最大2ファイル、30秒以内)",
+                payMenuDesc: "💰 支払状況を選択し、下のリストをタップして色を変更します:",
+                paySuccess: "💵 支払済", payPending: "⏳ 入金待ち", payNotYet: "❌ 未払", payDeposit: "💎 頭金済", payClear: "色クリア",
+                stickerTitle: "🧸 ステッカーコレクション (クリックしてスタンプ / 🖱️ <span class='text-red-500'>カレンダー上のステッカーを右クリックで即座に削除</span>):",
+                stickerUploadBtn: "+ 自作ステッカーアップロード (最大6枚)",
+                boxConfig_artistControls: "🛠️ 締め切り枠調整:", boxBgColor_artistControls: "🎨 背景色:", boxBgImg_artistControls: "🖼️ 画像", boxBgOpacity_artistControls: "🎚️ 透明度:", clearBoxStyle_artistControls: "✨ 透明枠",
+                boxConfig_queueBox: "🛠️ キュー枠調整:", boxBgColor_queueBox: "🎨 背景色:", boxBgImg_queueBox: "🖼️ 画像", boxBgOpacity_queueBox: "🎚️ 透明度:", clearBoxStyle_queueBox: "✨ 透明枠",
+                boxConfig_customerBox: "🛠️ 顧客枠調整:", boxBgColor_customerBox: "🎨 背景色:", boxBgImg_customerBox: "🖼️ 画像", boxBgOpacity_customerBox: "🎚️ 透明度:", clearBoxStyle_customerBox: "✨ 透明枠",
+                boxConfig_calendarBox: "🛠️ カレンダー枠調整:", boxBgColor_calendarBox: "🎨 背景色:", boxBgImg_calendarBox: "🖼️ 画像", boxBgOpacity_calendarBox: "🎚️ 透明度:", clearBoxStyle_calendarBox: "✨ 透明枠",
+                alertSetPwdPrompt: "🔑 絵描きモードに戻るためのパスワードを設定してください:\n(空欄のままにするとロックが解除されます)", alertUnlockSuccess: "🔓 パスワードロックを解除しました！", alertLockSuccess: "🔒 パスワードロックを設定しました！顧客は絵描きモードに切り替えられません。", alertInputPwdPrompt: "🔒 絵描きモードに戻るにはパスワードを入力してください:", alertWrongPwd: "❌ パスワードが違います！アクセスが拒否されました。", alertStickerLimit: "カスタムステッカーは最大6枚までアップロードできます 💖", alertAudioSuccess: "音声ファイルが正常に追加されました 🎵", alertCancelAlertSuccess: "🗑️ 締め切りアラームがキャンセルされました"
+            },
+            kr: {
+                manageMode: "🎨 관리 및 커스텀 모드", roleArtist: "작가 모드 (편집 가능)", roleClient: "클라이언트 모드 (보기 전용)",
+                btnSetPassword: "비밀번호 잠금 설정",
+                bgColor: "🎨 웹 배경색:", bgImg: "🖼️ 배경 이미지:", delBg: "삭제", boxShape: "📐 상자 테두리 모양:",
+                shapeSmooth: "✨ 부드러운 라운드", shapeRound: "🟡 특별한 라운드", shapeModern: "📐 모던 스퀘어", shapeSharp: "📦 각진 모서리",
+                paintColor: "🖌️ 캘린더 채우기 색상 선택:", eraser: "❌ 셀 색상 지우기", webTitle: "🍇 여기에 스튜디오 이름을 입력하세요",
+                setDeadline: "⏰ 마감일 알림 설정", placeholderJob: "작업/큐 이름", saveAlert: "알림 저장",
+                qStatus: "📊 이달의 작업 큐 목록", addQ: "+ 큐 추가", customers: "👥 고객 명부 대장", addCust: "+ 고객 추가",
+                calTitle: "📅 작가 스케줄러", tagCm: "● 커미션", tagPersonal: "● 커미션", tagPers: "● 개인 작업", tagHol: "● 휴일",
+                sun: "일", mon: "월", tue: "화", wed: "수", thu: "목", fri: "금", sat: "토",
+                months: ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"],
+                alertTitle: "🚨 마감 시간에 도달했습니다!", alertPrompt: "먼저 날짜를 선택해주세요", alertSave: "알림이 성공적으로 설정되었습니다",
+                cellPlaceholder: "작업 입력...", chooseSound: "🔔 알림음 선택:", soundNormal: "🔊 기본음 (Beep)",
+                volume: "🎚️ 볼륨 조절:", addSound: "+ 맞춤 오디오 추가 (최대 2개 파일, 30초 이내)",
+                payMenuDesc: "💰 결제 상태를 선택한 후 아래 고객 목록을 눌러 색상을 변경하세요:",
+                paySuccess: "💵 결제 완료", payPending: "⏳ 결제 대기", payNotYet: "❌ 미결제", payDeposit: "💎 예약금 완료", payClear: "색상 지우기",
+                stickerTitle: "🧸 스티커 보관함 (클릭하여 붙이기 / 🖱️ <span class='text-red-500'>달력의 스티커를 우클릭하면 즉시 삭제</span>):",
+                stickerUploadBtn: "+ 나만의 스티커 업로드 (최대 6개)",
+                boxConfig_artistControls: "🛠️ 마감 상자 편집:", boxBgColor_artistControls: "🎨 배경색:", boxBgImg_artistControls: "🖼️ 이미지", boxBgOpacity_artistControls: "🎚️ 투명도:", clearBoxStyle_artistControls: "✨ 투명 상자",
+                boxConfig_queueBox: "🛠️ 큐 상자 편집:", boxBgColor_queueBox: "🎨 배경색:", boxBgImg_queueBox: "🖼️ 이미지", boxBgOpacity_queueBox: "🎚️ 투명도:", clearBoxStyle_queueBox: "✨ 투명 상자",
+                boxConfig_customerBox: "🛠️ 고객 상자 편집:", boxBgColor_customerBox: "🎨 배경색:", boxBgImg_customerBox: "🖼️ 이미지", boxBgOpacity_customerBox: "🎚️ 투명도:", clearBoxStyle_customerBox: "✨ 투명 상자",
+                boxConfig_calendarBox: "🛠️ 캘린더 상자 편집:", boxBgColor_calendarBox: "🎨 배경색:", boxBgImg_calendarBox: "🖼️ 이미지", boxBgOpacity_calendarBox: "🎚️ 투명도:", clearBoxStyle_calendarBox: "✨ 투명 상자",
+                alertSetPwdPrompt: "🔑 작가 모드로 전환할 비밀번호를 설정하세요:\n(취소하려면 공백으로 두세요)", alertUnlockSuccess: "🔓 비밀번호 잠금이 해제되었습니다!", alertLockSuccess: "🔒 비밀번호 잠금이 설정되었습니다! 클라이언트는 작가 모드로 전환할 수 없습니다.", alertInputPwdPrompt: "🔒 작가 모드로 복귀하려면 비밀번호를 입력하세요:", alertWrongPwd: "❌ 비밀번호가 올바르지 않습니다! 접근이 거부되었습니다.", alertStickerLimit: "나만의 스티커는 최대 6개까지 업로드할 수 있습니다 💖", alertAudioSuccess: "오디오 파일이 성공적으로 추가되었습니다 🎵", alertCancelAlertSuccess: "🗑️ 마감일 알림 설정이 취소되었습니다"
+            },
+            cn: {
+                manageMode: "🎨 管理与自定义模式", roleArtist: "画师模式 (可编辑)", roleClient: "客户模式 (仅限查看)",
+                btnSetPassword: "设置锁定密码",
+                bgColor: "🎨 网页背景颜色:", bgImg: "🖼️ 背景图片:", delBg: "删除图片", boxShape: "📐 边框圆角形状:",
+                shapeSmooth: "✨ 柔和圆角", shapeRound: "🟡 超大圆角", shapeModern: "📐 现代方角", shapeSharp: "📦 锋利直角",
+                paintColor: "🖌️ 选择日历填色:", eraser: "❌ 清除格子颜色", webTitle: "🍇 在此处输入您的工作室名称",
+                setDeadline: "⏰ 设置截稿日提醒", placeholderJob: "工作/队列名称", saveAlert: "保存提醒",
+                qStatus: "📊 本月工作排队列表", addQ: "+ 添加队列", customers: "👥 客户档案名录", addCust: "+ 添加客户",
+                calTitle: "📅 画师日程表", tagCm: "● 米画师/催稿", tagPersonal: "● 米画师/催稿", tagPers: "● 个人私活", tagHol: "● 节假日",
+                sun: "日", mon: "一", tue: "二", wed: "三", thu: "四", fri: "五", sat: "六",
+                months: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+                alertTitle: "🚨 截稿时间已到！", alertPrompt: "请先选择日期", alertSave: "提醒设置成功",
+                cellPlaceholder: "输入日程...", chooseSound: "🔔 选择提示音:", soundNormal: "🔊 默认声音 (Beep)",
+                volume: "🎚️ 音量调节:", addSound: "+ 添加自定义音频 (最多2个文件，30秒以内)",
+                payMenuDesc: "💰 选择付款状态，然后点击下方客户列表更改颜色:",
+                paySuccess: "💵 已付全款", payPending: "⏳ 待付款", payNotYet: "❌ 未付款", payDeposit: "💎 已付定金", payClear: "清除颜色",
+                stickerTitle: "🧸 贴纸创意库 (点击贴在日历上 / 🖱️ <span class='text-red-500'>在日历上右键点击贴纸可立即删除</span>):",
+                stickerUploadBtn: "+ 上传自定义贴纸 (最多6张)",
+                boxConfig_artistControls: "🛠️ 调整截稿日框:", boxBgColor_artistControls: "🎨 背景色:", boxBgImg_artistControls: "🖼️ 图片", boxBgOpacity_artistControls: "🎚️ 透明度:", clearBoxStyle_artistControls: "✨ 透明框",
+                boxConfig_queueBox: "🛠️ 调整队列框:", boxBgColor_queueBox: "🎨 背景色:", boxBgImg_queueBox: "🖼️ 图片", boxBgOpacity_queueBox: "🎚️ 透明度:", clearBoxStyle_queueBox: "✨ 透明框",
+                boxConfig_customerBox: "🛠️ 调整客户档案框:", boxBgColor_customerBox: "🎨 背景色:", boxBgImg_customerBox: "🖼️ 图片", boxBgOpacity_customerBox: "🎚️ 透明度:", clearBoxStyle_customerBox: "✨ 透明框",
+                boxConfig_calendarBox: "🛠️ 调整日历框:", boxBgColor_calendarBox: "🎨 背景色:", boxBgImg_calendarBox: "🖼️ 图片", boxBgOpacity_calendarBox: "🎚️ 透明度:", clearBoxStyle_calendarBox: "✨ 透明框",
+                alertSetPwdPrompt: "🔑 请设置返回画师模式的密码:\n(留空表示取消密码锁定)", alertUnlockSuccess: "🔓 已成功取消密码锁定！", alertLockSuccess: "🔒 密码锁定设置成功！客户将无法切换回画师模式。", alertInputPwdPrompt: "🔒 请输入密码以返回画师模式:", alertWrongPwd: "❌ 密码错误！操作被拒绝。", alertStickerLimit: "最多只能上传 6 张自定义贴纸 💖", alertAudioSuccess: "音频文件添加成功 🎵", alertCancelAlertSuccess: "🗑️ 截稿提醒已成功取消"
+            }
+        };
+
+        window.onload = function() {
+            const savedLang = localStorage.getItem('selectedLanguage') || 'th';
+            document.getElementById("langSelect").value = savedLang;
+
+            initSelectOptions();
+            updateCalendar();
+            changeLanguage(); 
+            loadAllData(); // โหลดข้อมูลกลับมาเมื่อเปิดเว็บใหม่
+        };
+
+        /* -------------------------------------------------------------
+           [ระบบบันทึกและโหลดข้อมูลอัตโนมัติเมื่อออกเว็บและเข้าใหม่]
+        ------------------------------------------------------------- */
+        function saveAllData() {
+            const dataToSave = {
+                webTitle: document.getElementById("webTitle").innerHTML,
+                monthSelect: document.getElementById("monthSelect").value,
+                yearSelect: document.getElementById("yearSelect").value,
+                bgColor: document.documentElement.style.getPropertyValue('--main-bg'),
+                bgOpacity: document.documentElement.style.getPropertyValue('--bg-opacity'),
+                boxRadius: document.documentElement.style.getPropertyValue('--box-radius'),
+                shapeSelect: document.getElementById("shapeSelect").value,
+                
+                // ระบบบันทึกรูปพื้นหลังเว็บ (เซฟเป็น Base64 เก็บไว้)
+                webBgImage: document.getElementById("bgOverlay").style.backgroundImage,
+
+                // ข้อมูลแจ้งเตือนเดดไลน์
+                jobName: document.getElementById("jobName").value,
+                jobDate: document.getElementById("jobDate").value,
+                jobTime: document.getElementById("jobTime").value,
+                soundSelect: document.getElementById("soundSelect").value,
+                volumeSlider: document.getElementById("volumeSlider").value,
+
+                // ข้อมูลตกแต่งสไตล์แต่ละกล่อง รวมถึงรูปภาพพื้นหลังของกล่องด้วย
+                boxesStyle: {
+                    artistControls: { 
+                        bg: document.getElementById("artistControls").style.backgroundColor, 
+                        op: document.getElementById("boxBgOpacity_artistControls").value, 
+                        colorInput: document.getElementById("boxBgColor_artistControls").value,
+                        bgImg: document.getElementById("bgImg_artistControls").style.backgroundImage
+                    },
+                    queueBox: { 
+                        bg: document.getElementById("queueBox").style.backgroundColor, 
+                        op: document.getElementById("boxBgOpacity_queueBox").value, 
+                        colorInput: document.getElementById("boxBgColor_queueBox").value,
+                        bgImg: document.getElementById("bgImg_queueBox").style.backgroundImage
+                    },
+                    customerBox: { 
+                        bg: document.getElementById("customerBox").style.backgroundColor, 
+                        op: document.getElementById("boxBgOpacity_customerBox").value, 
+                        colorInput: document.getElementById("boxBgColor_customerBox").value,
+                        bgImg: document.getElementById("bgImg_customerBox").style.backgroundImage
+                    },
+                    calendarBox: { 
+                        bg: document.getElementById("calendarBox").style.backgroundColor, 
+                        op: document.getElementById("boxBgOpacity_calendarBox").value, 
+                        colorInput: document.getElementById("boxBgColor_calendarBox").value,
+                        bgImg: document.getElementById("bgImg_calendarBox").style.backgroundImage
+                    }
+                },
+
+                // แท็กหัวปฏิทิน
+                tagCm: document.getElementById("tagCm").innerText,
+                tagPersonal: document.getElementById("tagPersonal").innerText,
+                tagHoliday: document.getElementById("tagHoliday").innerText,
+
+                // รายการคิวงาน และ รายชื่อลูกค้า
+                queueContainer: document.getElementById("queueContainer").innerHTML,
+                customerContainer: document.getElementById("customerContainer").innerHTML,
+                
+                // ข้อมูลภายในปฏิทิน (Text และ สี และ สติกเกอร์)
+                calendarCells: Array.from(document.querySelectorAll("#calendarGrid > div")).map((cell, idx) => {
+                    const span = cell.querySelector("span");
+                    return {
+                        index: idx,
+                        bg: cell.style.backgroundColor,
+                        text: span ? span.innerHTML : "",
+                        stickerArea: cell.querySelector(".sticker-area") ? cell.querySelector(".sticker-area").innerHTML : ""
+                    };
+                }),
+                isArtistState: isArtist,
+                isCustomerListCollapsed: isCustomerListCollapsed,
+                isQueueListCollapsed: isQueueListCollapsed
+            };
+            localStorage.setItem('ultimateDashboardData', JSON.stringify(dataToSave));
+        }
+
+        function loadAllData() {
+            const rawData = localStorage.getItem('ultimateDashboardData');
+            if (!rawData) return;
+            try {
+                const data = JSON.parse(rawData);
+                if (data.webTitle) document.getElementById("webTitle").innerHTML = data.webTitle;
+                if (data.monthSelect) document.getElementById("monthSelect").value = data.monthSelect;
+                if (data.yearSelect) document.getElementById("yearSelect").value = data.yearSelect;
+                if (data.bgColor) {
+                    document.documentElement.style.setProperty('--main-bg', data.bgColor);
+                    document.getElementById("bgColorPicker").value = data.bgColor.startsWith('#') ? data.bgColor : '#F3EEFA';
+                }
+                if (data.bgOpacity) {
+                    document.documentElement.style.setProperty('--bg-opacity', data.bgOpacity);
+                    document.getElementById("opacitySlider").value = data.bgOpacity;
+                }
+                if (data.boxRadius) document.documentElement.style.setProperty('--box-radius', data.boxRadius);
+                if (data.shapeSelect) document.getElementById("shapeSelect").value = data.shapeSelect;
+
+                // ดึงรูปพื้นหลังของเว็บกลับมาแสดงผล
+                if (data.webBgImage && data.webBgImage !== 'none' && data.webBgImage !== '') {
+                    document.getElementById("bgOverlay").style.backgroundImage = data.webBgImage;
+                }
+
+                if (data.jobName) document.getElementById("jobName").value = data.jobName;
+                if (data.jobDate) document.getElementById("jobDate").value = data.jobDate;
+                if (data.jobTime) document.getElementById("jobTime").value = data.jobTime;
+                if (data.soundSelect) document.getElementById("soundSelect").value = data.soundSelect;
+                if (data.volumeSlider) {
+                    document.getElementById("volumeSlider").value = data.volumeSlider;
+                    updateVolumeDisplay(data.volumeSlider);
+                }
+
+                if (data.tagCm) document.getElementById("tagCm").innerText = data.tagCm;
+                if (data.tagPersonal) document.getElementById("tagPersonal").innerText = data.tagPersonal;
+                if (data.tagHoliday) document.getElementById("tagHoliday").innerText = data.tagHoliday;
+
+                if (data.queueContainer) document.getElementById("queueContainer").innerHTML = data.queueContainer;
+                if (data.customerContainer) document.getElementById("customerContainer").innerHTML = data.customerContainer;
+
+                // โหลดสไตล์และรูปภาพแยกกล่องกลับมาให้ครบถ้วน
+                if (data.boxesStyle) {
+                    Object.keys(data.boxesStyle).forEach(boxId => {
+                        const styleInfo = data.boxesStyle[boxId];
+                        const box = document.getElementById(boxId);
+                        if (box && styleInfo.bg) box.style.backgroundColor = styleInfo.bg;
+                        
+                        const opSlider = document.getElementById("boxBgOpacity_" + boxId);
+                        if (opSlider && styleInfo.op) {
+                            opSlider.value = styleInfo.op;
+                            changeBoxBgOpacity(boxId, styleInfo.op);
+                        }
+                        const colInp = document.getElementById("boxBgColor_" + boxId);
+                        if (colInp && styleInfo.colorInput) colInp.value = styleInfo.colorInput;
+
+                        // โหลดรูปพื้นหลังของกล่องนั้นๆ กลับมาคืนค่าด้วย
+                        const bgElement = document.getElementById('bgImg_' + boxId);
+                        if (bgElement && styleInfo.bgImg && styleInfo.bgImg !== 'none' && styleInfo.bgImg !== '') {
+                            bgElement.style.backgroundImage = styleInfo.bgImg;
+                        }
+                    });
+                }
+
+                // คืนค่า ยุบ-ขยาย ของกล่องคิวงานและกล่องทำเนียบรายชื่อลูกค้า
+                if (data.isCustomerListCollapsed !== undefined) {
+                    isCustomerListCollapsed = data.isCustomerListCollapsed;
+                    const section = document.getElementById("customerListCollapsibleSection");
+                    const btn = document.getElementById("btnToggleCustomer");
+                    if (isCustomerListCollapsed) { section.classList.add("hidden"); btn.innerText = "🔼"; }
+                    else { section.classList.remove("hidden"); btn.innerText = "🔽"; }
+                }
+                if (data.isQueueListCollapsed !== undefined) {
+                    isQueueListCollapsed = data.isQueueListCollapsed;
+                    const section = document.getElementById("queueListCollapsibleSection");
+                    const btn = document.getElementById("btnToggleQueue");
+                    if (isQueueListCollapsed) { section.classList.add("hidden"); btn.innerText = "🔼"; }
+                    else { section.classList.remove("hidden"); btn.innerText = "🔽"; }
+                }
+
+                // สั่งวาดปฏิทินของเดือนนั้นๆ ก่อน แล้วค่อยเอาข้อมูลข้างในมาทับซ้อนลงไป
+                updateCalendar();
+                
+                if (data.calendarCells) {
+                    const cells = document.querySelectorAll("#calendarGrid > div");
+                    data.calendarCells.forEach(cellData => {
+                        const cell = cells[cellData.index];
+                        if (cell) {
+                            if (cellData.bg) cell.style.backgroundColor = cellData.bg;
+                            const span = cell.querySelector("span");
+                            if (span && cellData.text) span.innerHTML = cellData.text;
+                            const stkArea = cell.querySelector(".sticker-area");
+                            if (stkArea && cellData.stickerArea) stkArea.innerHTML = cellData.stickerArea;
+                        }
+                    });
+                }
+
+                // บังคับคืนค่าโหมดการแสดงผล (ถ้ารุ่นก่อนหน้าเซฟแบบล็อกลูกค้า ก็ให้โหลดตามความจริง)
+                isArtist = (data.isArtistState !== undefined) ? data.isArtistState : true;
+                applyRoleState();
+
+            } catch (e) { console.error("Error loading saved data", e); }
+        }
+
+        /* -------------------------------------------------------------
+           [ระบบล็อกโหมดลับสำหรับนักวาด]
+        ------------------------------------------------------------- */
+        function setLockPassword() {
+            const lang = document.getElementById("langSelect").value;
+            const text = langData[lang] ? langData[lang] : langData['th'];
+            const pwd = prompt(text.alertSetPwdPrompt);
+            if (pwd === null) return;
+            if (pwd.trim() === "") {
+                localStorage.removeItem("artistModePassword");
+                alert(text.alertUnlockSuccess);
+            } else {
+                localStorage.setItem("artistModePassword", pwd.trim());
+                alert(text.alertLockSuccess);
+            }
+        }
+
+        function toggleRole() {
+            const lang = document.getElementById("langSelect").value;
+            const text = langData[lang] ? langData[lang] : langData['th'];
+            const savedPwd = localStorage.getItem("artistModePassword");
+            
+            // กรณีจะสลับจากโหมดลูกค้า -> โหมดนักวาด (ต้องถามรหัสผ่านถ้าเคยตั้งไว้)
+            if (!isArtist && savedPwd) {
+                const inputPwd = prompt(text.alertInputPwdPrompt);
+                if (inputPwd !== savedPwd) {
+                    alert(text.alertWrongPwd);
+                    return;
+                }
+            }
+
+            isArtist = !isArtist;
+            applyRoleState();
+            saveAllData(); // เซฟสเตตัสเก็บไว้
+        }
+
+        function applyRoleState() {
+            const mainContainer = document.getElementById("mainContainer");
+            const editables = document.querySelectorAll('[contenteditable]');
+
+            if (isArtist) {
+                mainContainer.classList.remove("client-active");
+                editables.forEach(el => el.setAttribute("contenteditable", "true"));
+            } else {
+                mainContainer.classList.add("client-active"); 
+                editables.forEach(el => el.setAttribute("contenteditable", "false"));
+                clearSelectedSticker();
+            }
+            changeLanguage();
+        }
+
+        /* -------------------------------------------------------------
+           [ฟังก์ชันจัดการสไตล์กรอบกล่อง]
+        ------------------------------------------------------------- */
+        function changeBoxBgColor(boxId, color) {
+            const box = document.getElementById(boxId);
+            if (box) { box.style.backgroundColor = color; saveAllData(); }
+        }
+
+        function changeBoxBgImage(event, boxId) {
+            const file = event.target.files[0];
+            const bgElement = document.getElementById('bgImg_' + boxId);
+            if (file && bgElement) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    bgElement.style.backgroundImage = `url('${e.target.result}')`;
+                    saveAllData();
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function changeBoxBgOpacity(boxId, opacityValue) {
+            const bgElement = document.getElementById('bgImg_' + boxId);
+            if (bgElement) { bgElement.style.opacity = opacityValue; saveAllData(); }
+        }
+
+        function clearBoxStyle(boxId) {
+            const box = document.getElementById(boxId);
+            const bgElement = document.getElementById('bgImg_' + boxId);
+            if (box) box.style.backgroundColor = 'transparent';
+            if (bgElement) bgElement.style.backgroundImage = 'none';
+            saveAllData();
+        }
+
+        /* -------------------------------------------------------------
+           [ฟังก์ชัน] ยุบ-ขยาย รายการคิวงาน และ รายชื่อลูกค้า
+        ------------------------------------------------------------- */
+        function toggleQueueListCollapse() {
+            isQueueListCollapsed = !isQueueListCollapsed;
+            const section = document.getElementById("queueListCollapsibleSection");
+            const btn = document.getElementById("btnToggleQueue");
+            if (isQueueListCollapsed) {
+                section.classList.add("hidden");
+                btn.innerText = "🔼";
+            } else {
+                section.classList.remove("hidden");
+                btn.innerText = "🔽";
+            }
+            saveAllData();
+        }
+
+        function toggleCustomerListCollapse() {
+            isCustomerListCollapsed = !isCustomerListCollapsed;
+            const section = document.getElementById("customerListCollapsibleSection");
+            const btn = document.getElementById("btnToggleCustomer");
+            if (isCustomerListCollapsed) {
+                section.classList.add("hidden");
+                btn.innerText = "🔼";
+            } else {
+                section.classList.remove("hidden");
+                btn.innerText = "🔽";
+            }
+            saveAllData();
+        }
+
+        function initSelectOptions() {
+            const mSelect = document.getElementById("monthSelect");
+            const lang = document.getElementById("langSelect").value || 'th';
+            const text = langData[lang] ? langData[lang] : langData['th'];
+            mSelect.innerHTML = "";
+            text.months.forEach((m, i) => { mSelect.options[mSelect.options.length] = new Option(m, i); });
+            
+            const ySelect = document.getElementById("yearSelect");
+            ySelect.innerHTML = "";
+            for(let y = 2025; y <= 2030; y++) { ySelect.options[ySelect.options.length] = new Option(y, y); }
+        }
+
+        function changeLanguage() {
+            const lang = document.getElementById("langSelect").value;
+            localStorage.setItem('selectedLanguage', lang);
+            const text = langData[lang] ? langData[lang] : langData['th'];
+
+            document.getElementById("lblManageMode").innerText = text.manageMode;
+            document.getElementById("textRole").innerText = isArtist ? text.roleArtist : text.roleClient;
+            document.getElementById("btnSetPassword").innerText = text.btnSetPassword;
+            document.getElementById("lblBgColor").innerText = text.bgColor;
+            document.getElementById("lblBgImage").innerText = text.bgImg;
+            document.getElementById("btnDelBg").innerHTML = `<i class="fa-solid fa-trash"></i> ${text.delBg}`;
+            document.getElementById("lblBoxShape").innerText = text.boxShape;
+            document.getElementById("optShapeSmooth").innerText = text.shapeSmooth;
+            document.getElementById("optShapeRound").innerText = text.shapeRound;
+            document.getElementById("optShapeModern").innerText = text.shapeModern;
+            document.getElementById("optShapeSharp").innerText = text.shapeSharp;
+            document.getElementById("lblPaintColor").innerText = text.paintColor;
+            document.getElementById("btnEraser").innerText = text.eraser;
+            document.getElementById("titleSetDeadline").innerHTML = `<i class="fa-solid fa-clock"></i> ${text.setDeadline}`;
+            document.getElementById("jobName").placeholder = text.placeholderJob;
+            document.getElementById("btnSaveAlert").innerText = text.saveAlert;
+            document.getElementById("titleQueueStatus").innerText = text.qStatus;
+            if(document.getElementById("btnAddQueue")) document.getElementById("btnAddQueue").innerText = text.addQ;
+            document.getElementById("titleCustomers").innerHTML = `<i class="fa-solid fa-users"></i> ${text.customers}`;
+            if(document.getElementById("btnAddCustomer")) document.getElementById("btnAddCustomer").innerText = text.addCust;
+            document.getElementById("titleCalendar").innerText = text.calTitle;
+            document.getElementById("tagCm").innerText = text.tagCm;
+            document.getElementById("tagPersonal").innerText = text.tagPers;
+            document.getElementById("tagHoliday").innerText = text.tagHol;
+            document.getElementById("alertTitle").innerText = text.alertTitle;
+
+            document.getElementById("lblChooseSound").innerText = text.chooseSound;
+            document.getElementById("optSoundNormal").innerText = text.soundNormal;
+            document.getElementById("lblVolume").innerText = text.volume;
+            document.getElementById("lblAddSound").innerHTML = text.addSound + `<input type="file" id="soundUpload" accept="audio/*" multiple onchange="uploadCustomSound(event)" class="hidden">`;
+            document.getElementById("lblPayMenuDesc").innerText = text.payMenuDesc;
+            document.getElementById("btnPaySuccess").innerText = text.paySuccess;
+            document.getElementById("btnPayPending").innerText = text.payPending;
+            document.getElementById("btnPayNotYet").innerText = text.payNotYet;
+            document.getElementById("btnPayDeposit").innerText = text.payDeposit;
+            document.getElementById("btnPayClear").innerText = text.payClear;
+            
+            document.getElementById("lblStickerTitle").innerHTML = text.stickerTitle;
+            document.getElementById("lblStickerUploadBtn").innerText = text.stickerUploadBtn;
+
+            document.getElementById("lblBoxConfig_artistControls").innerText = text.boxConfig_artistControls;
+            document.getElementById("lblBoxBgColor_artistControls").innerText = text.boxBgColor_artistControls;
+            document.getElementById("lblBoxBgImg_artistControls").innerText = text.boxBgImg_artistControls;
+            document.getElementById("lblBoxBgOpacity_artistControls").innerText = text.boxBgOpacity_artistControls;
+            document.getElementById("btnClearBoxStyle_artistControls").innerText = text.clearBoxStyle_artistControls;
+
+            document.getElementById("lblBoxConfig_queueBox").innerText = text.boxConfig_queueBox;
+            document.getElementById("lblBoxBgColor_queueBox").innerText = text.boxBgColor_queueBox;
+            document.getElementById("lblBoxBgImg_queueBox").innerText = text.boxBgImg_queueBox;
+            document.getElementById("lblBoxBgOpacity_queueBox").innerText = text.boxBgOpacity_queueBox;
+            document.getElementById("btnClearBoxStyle_queueBox").innerText = text.clearBoxStyle_queueBox;
+
+            document.getElementById("lblBoxConfig_customerBox").innerText = text.boxConfig_customerBox;
+            document.getElementById("lblBoxBgColor_customerBox").innerText = text.boxBgColor_customerBox;
+            document.getElementById("lblBoxBgImg_customerBox").innerText = text.boxBgImg_customerBox;
+            document.getElementById("lblBoxBgOpacity_customerBox").innerText = text.boxBgOpacity_customerBox;
+            document.getElementById("btnClearBoxStyle_customerBox").innerText = text.clearBoxStyle_customerBox;
+
+            document.getElementById("lblBoxConfig_calendarBox").innerText = text.boxConfig_calendarBox;
+            document.getElementById("lblBoxBgColor_calendarBox").innerText = text.boxBgColor_calendarBox;
+            document.getElementById("lblBoxBgImg_calendarBox").innerText = text.boxBgImg_calendarBox;
+            document.getElementById("lblBoxBgOpacity_calendarBox").innerText = text.boxBgOpacity_calendarBox;
+            document.getElementById("btnClearBoxStyle_calendarBox").innerText = text.clearBoxStyle_calendarBox;
+
+            document.getElementById("daySun").innerText = text.sun;
+            document.getElementById("dayMon").innerText = text.mon;
+            document.getElementById("dayTue").innerText = text.tue;
+            document.getElementById("dayWed").innerText = text.wed;
+            document.getElementById("dayThu").innerText = text.thu;
+            document.getElementById("dayFri").innerText = text.fri;
+            document.getElementById("daySat").innerText = text.sat;
+
+            const mSelect = document.getElementById("monthSelect");
+            const currentM = mSelect.value;
+            mSelect.innerHTML = "";
+            text.months.forEach((m, i) => { mSelect.options[mSelect.options.length] = new Option(m, i); });
+            mSelect.value = currentM;
+        }
+
+        function updateCalendar() {
+            const lang = document.getElementById("langSelect").value;
+            const text = langData[lang] ? langData[lang] : langData['th'];
+            const month = parseInt(document.getElementById("monthSelect").value) || currentDate.getMonth();
+            const year = parseInt(document.getElementById("yearSelect").value) || currentDate.getFullYear();
+            currentDate.setMonth(month);
+            currentDate.setFullYear(year);
+
+            const grid = document.getElementById("calendarGrid");
+            
+            const savedTexts = {};
+            document.querySelectorAll("#calendarGrid > div span").forEach((spanEl) => {
+                const bEl = spanEl.parentElement.querySelector("b");
+                if(bEl) savedTexts[bEl.innerText] = spanEl.innerHTML;
+            });
+
+            grid.innerHTML = ""; 
+
+            const firstDayIndex = new Date(year, month, 1).getDay();
+            const totalDays = new Date(year, month + 1, 0).getDate();
+            const prevTotalDays = new Date(year, month, 0).getDate();
+
+            for (let i = firstDayIndex; i > 0; i--) {
+                const dayNum = prevTotalDays - i + 1;
+                grid.innerHTML += `<div class="text-gray-300 border p-1 rounded-md h-24 bg-gray-50/30 opacity-50 select-none">${dayNum}</div>`;
+            }
+
+            for (let day = 1; day <= totalDays; day++) {
+                const isSunday = (new Date(year, month, day).getDay() === 0);
+                const dayColorClass = isSunday ? 'text-red-500' : 'text-gray-600';
+                const previousContent = savedTexts[day] || "";
+
+                grid.innerHTML += `
+                    <div onclick="clickCell(this)" class="border p-1 rounded-md h-24 bg-white/70 backdrop-blur-[1px] transition hover:border-purple-400 flex flex-col justify-between overflow-y-auto cursor-pointer">
+                        <b class="${dayColorClass} font-bold">${day}</b>
+                        <div class="sticker-area flex flex-wrap gap-1 justify-center"></div>
+                        <span contenteditable="${isArtist}" class="block w-full text-[10px] text-center overflow-hidden whitespace-nowrap focus:bg-purple-50/50" placeholder="${text.cellPlaceholder}">${previousContent}</span>
+                    </div>
+                `;
+            }
+        }
+
+        function prevMonth() { currentDate.setMonth(currentDate.getMonth() - 1); updateCalendar(); saveAllData(); }
+        function nextMonth() { currentDate.setMonth(currentDate.getMonth() + 1); updateCalendar(); saveAllData(); }
+
+        function customCellColor(color) { currentBgPaint = color; isEraserMode = false; clearSelectedSticker(); }
+        function setEraserMode() { isEraserMode = true; clearSelectedSticker(); }
+        
+        function clickCell(element) {
+            if (!isArtist) return;
+            
+            if (selectedStickerSrc) {
+                const stickerArea = element.querySelector('.sticker-area');
+                const stickerId = "stk_" + Date.now();
+                
+                stickerArea.innerHTML += `
+                    <div class="sticker-container" id="${stickerId}" oncontextmenu="removeStickerRightClick(event, '${stickerId}')">
+                        <img src="${selectedStickerSrc}" class="sticker-img w-8 h-8">
+                        <div class="sticker-tools text-[8px]">
+                            <button onclick="resizeSticker('${stickerId}', 6)" class="bg-gray-200 px-0.5 font-bold">+</button>
+                            <button onclick="resizeSticker('${stickerId}', -6)" class="bg-gray-200 px-1 font-bold">-</button>
+                        </div>
+                    </div>
+                `;
+                saveAllData();
+                return;
+            }
+
+            if (isEraserMode) { element.style.backgroundColor = 'transparent'; } 
+            else { element.style.backgroundColor = currentBgPaint; }
+            saveAllData();
+        }
+
+        function removeStickerRightClick(event, id) {
+            event.preventDefault(); 
+            event.stopPropagation();
+            if (!isArtist) return;
+            const element = document.getElementById(id);
+            if (element) { element.remove(); saveAllData(); }
+        }
+
+        function removeStickerRightClick(event, id) {
+            event.preventDefault(); 
+            event.stopPropagation();
+            if (!isArtist) return;
+            const element = document.getElementById(id);
+            if (element) { element.remove(); saveAllData(); }
+        }
+
+        function resizeSticker(id, amount) {
+            event.stopPropagation();
+            if (!isArtist) return;
+            const img = document.querySelector(`#${id} .sticker-img`);
+            if (img) {
+                let currentWidth = img.clientWidth;
+                let newWidth = currentWidth + amount;
+                if (newWidth >= 12 && newWidth <= 80) {
+                    img.style.width = newWidth + 'px';
+                    img.style.height = newWidth + 'px';
+                    saveAllData();
+                }
+            }
+        }
+
+        function selectSticker(src) { selectedStickerSrc = src; isEraserMode = false; document.getElementById("btnClearSticker").classList.remove("hidden"); }
+        function clearSelectedSticker() { selectedStickerSrc = null; document.getElementById("btnClearSticker").classList.add("hidden"); }
+
+        function uploadCustomSticker(event) {
+            const lang = document.getElementById("langSelect").value;
+            const text = langData[lang] ? langData[lang] : langData['th'];
+            const files = event.target.files;
+            const list = document.getElementById("stickerList");
+            for (let i = 0; i < files.length; i++) {
+                if (customStickerCount >= 6) { alert(text.alertStickerLimit); break; }
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    list.innerHTML += `<img src="${e.target.result}" onclick="selectSticker(this.src)" class="w-8 h-8 border rounded p-0.5 cursor-pointer hover:scale-110 transition bg-white">`;
+                    customStickerCount++;
+                    saveAllData();
+                }
+                reader.readAsDataURL(files[i]);
+            }
+        }
+
+        function updateVolumeDisplay(val) {
+            globalVolume = parseFloat(val);
+            document.getElementById("volumeVal").innerText = Math.round(globalVolume * 100) + "%";
+            if (activeAudio) { activeAudio.volume = globalVolume; }
+        }
+
+        function uploadCustomSound(event) {
+            const lang = document.getElementById("langSelect").value;
+            const text = langData[lang] ? langData[lang] : langData['th'];
+            const files = event.target.files;
+            if (files[0]) {
+                soundLibrary.custom1 = URL.createObjectURL(files[0]);
+                document.getElementById("optCustom1").disabled = false;
+                document.getElementById("optCustom1").innerText = "📁 " + files[0].name.substring(0, 15) + "...";
+            }
+            if (files[1]) {
+                soundLibrary.custom2 = URL.createObjectURL(files[1]);
+                document.getElementById("optCustom2").disabled = false;
+                document.getElementById("optCustom2").innerText = "📁 " + files[1].name.substring(0, 15) + "...";
+            }
+            alert(text.alertAudioSuccess);
+            saveAllData();
+        }
+
+        function setCustomerColor(color) { currentCustomerPaint = color; }
+        
+        function paintCustomerBox(element) {
+            if (!isArtist) return;
+            element.style.backgroundColor = currentCustomerPaint;
+            if (currentCustomerPaint !== 'transparent') {
+                element.style.borderColor = 'rgba(0,0,0,0.1)';
+            } else {
+                element.style.borderColor = 'transparent';
+            }
+            saveAllData();
+        }
+
+        function addQueueRow() {
+            const container = document.getElementById("queueContainer");
+            const newRow = document.createElement("div");
+            newRow.className = "flex items-center gap-2 p-2 bg-white/70 border rounded-lg group";
+            newRow.innerHTML = `
+                <div class="flex-1 flex justify-between text-xs font-semibold" contenteditable="${isArtist}"><span>🟡 คิวใหม่ (พิมพ์งานตรงนี้)</span> <span>0%</span></div>
+                <button onclick="event.stopPropagation(); this.parentElement.remove(); saveAllData();" class="text-red-400 hover:text-red-600 text-xs btn-delete-row hidden group-hover:block transition"><i class="fa-solid fa-trash"></i></button>
+            `;
+            container.appendChild(newRow);
+            if(isQueueListCollapsed) { toggleQueueListCollapse(); }
+            saveAllData();
+        }
+
+        function addCustomerRow() {
+            const container = document.getElementById("customerContainer");
+            const newRow = document.createElement("div");
+            newRow.className = "flex items-center gap-2 p-2 bg-white/70 border rounded-lg group cursor-pointer transition hover:border-blue-300 border border-transparent";
+            newRow.setAttribute("onclick", "paintCustomerBox(this)");
+            newRow.innerHTML = `
+                <div class="flex-1 text-xs" contenteditable="${isArtist}">พิมพ์ชื่อ/ช่องทางติดต่อลูกค้าตรงนี้...</div>
+                <button onclick="event.stopPropagation(); this.parentElement.remove(); saveAllData();" class="text-red-400 hover:text-red-600 text-xs btn-delete-row hidden group-hover:block transition"><i class="fa-solid fa-trash"></i></button>
+            `;
+            container.appendChild(newRow);
+            
+            if(isCustomerListCollapsed) { toggleCustomerListCollapse(); }
+            saveAllData();
+        }
+
+        function removeBackground() { document.getElementById("bgOverlay").style.backgroundImage = 'none'; document.getElementById("bgUpload").value = ''; saveAllData(); }
+        function customBgColor(color) { removeBackground(); document.documentElement.style.setProperty('--main-bg', color); saveAllData(); }
+        function uploadBackground(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) { document.getElementById("bgOverlay").style.backgroundImage = `url('${e.target.result}')`; saveAllData(); }
+                reader.readAsDataURL(file);
+            }
+        }
+        function changeOpacity(value) { document.documentElement.style.setProperty('--bg-opacity', value); saveAllData(); }
+        function changeBoxShape(radiusValue) {
+            document.documentElement.style.setProperty('--box-radius', radiusValue);
+            document.querySelectorAll('.custom-box').forEach(box => box.style.borderRadius = radiusValue);
+            saveAllData();
+        }
+
+        function setDeadlineAlert() {
+            const lang = document.getElementById("langSelect").value;
+            const text = langData[lang] ? langData[lang] : langData['th'];
+            const name = document.getElementById("jobName").value || "Job";
+            const date = document.getElementById("jobDate").value;
+            const time = document.getElementById("jobTime").value || "00:00";
+            
+            if (!date) return alert(text.alertPrompt);
+            if (deadlineTimer) clearInterval(deadlineTimer);
+
+            const deadlineTime = new Date(`${date}T${time}`).getTime();
+            alert(`📌 ${text.alertSave} : "${name}"`);
+            saveAllData();
+
+            deadlineTimer = setInterval(() => {
+                if (new Date().getTime() >= deadlineTime) {
+                    document.getElementById("alertDesc").innerText = `${name}`;
+                    document.getElementById("deadlineAlert").classList.remove("hidden");
+                    
+                    const selectedSoundType = document.getElementById("soundSelect").value;
+                    const soundUrl = soundLibrary[selectedSoundType] || soundLibrary.normal;
+                    
+                    if(activeAudio) activeAudio.pause();
+                    activeAudio = new Audio(soundUrl);
+                    activeAudio.loop = true;
+                    activeAudio.volume = globalVolume; 
+                    activeAudio.play().catch(e => console.log("Audio play blocked"));
+
+                    clearInterval(deadlineTimer);
+                    deadlineTimer = null;
+                }
+            }, 5000);
+        }
+
+        function cancelDeadlineAlert() {
+            const lang = document.getElementById("langSelect").value;
+            const text = langData[lang] ? langData[lang] : langData['th'];
+            if (deadlineTimer) { clearInterval(deadlineTimer); deadlineTimer = null; }
+            if (activeAudio) { activeAudio.pause(); activeAudio = null; }
+            document.getElementById("jobName").value = "";
+            document.getElementById("jobDate").value = "";
+            document.getElementById("jobTime").value = "";
+            alert(text.alertCancelAlertSuccess);
+            saveAllData();
+        }
+
+        function closeAlertBox() {
+            document.getElementById("deadlineAlert").classList.add("hidden");
+            if (activeAudio) { activeAudio.pause(); activeAudio = null; }
+        }
+    </script>
+</body>
+</html>
